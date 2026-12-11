@@ -1,0 +1,35 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust (stable)
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Test
+        run: cargo test --release --locked
+
+      - name: Build release exe
+        run: cargo build --release --locked
+
+      - name: Upload bootready.exe
+        uses: actions/upload-artifact@v7
+        with:
+          name: bootready-${{ github.sha }}
+          path: target/release/bootready.exe
+          if-no-files-found: error
