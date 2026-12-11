@@ -1,0 +1,9 @@
+[package]
+name = "bootready-core"
+description = "Shared readiness checks, analysis and apply logic for bootready"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+windows-sys.workspace = true

@@ -1,6 +1,7 @@
 //! Startup-time estimate: hardware profile → heuristic, refined by real logons.
 //! State lives in %LOCALAPPDATA%\bootready\state.txt as `key=value` lines.
 
+use std::collections::BTreeMap;
 use std::ptr::{null, null_mut};
 
 use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
@@ -118,11 +119,15 @@ fn system_drive_is_ssd() -> Option<bool> {
     }
 }
 
+const KNOWN_KEYS: [&str; 4] = ["estimate_secs", "samples", "profile", "last_actual_secs"];
+
 pub struct State {
     pub estimate_secs: f64,
     pub samples: u32,
     pub profile: String,
     pub last_actual: Option<f64>,
+    /// Other `key=value` settings (toast choice, toast cost numbers, ...).
+    pub extra: BTreeMap<String, String>,
 }
 
 impl State {
@@ -132,16 +137,23 @@ impl State {
 
     pub fn load() -> Option<State> {
         let text = std::fs::read_to_string(Self::path()).ok()?;
-        let get = |k: &str| {
-            text.lines()
-                .find_map(|l| l.strip_prefix(k)?.strip_prefix('='))
-                .map(str::trim)
-        };
+        let pairs: Vec<(&str, &str)> = text
+            .lines()
+            .filter_map(|l| l.split_once('='))
+            .map(|(k, v)| (k.trim(), v.trim()))
+            .collect();
+        let get = |k: &str| pairs.iter().find(|(key, _)| *key == k).map(|(_, v)| *v);
+        let extra = pairs
+            .iter()
+            .filter(|(k, _)| !KNOWN_KEYS.contains(k))
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect();
         Some(State {
             estimate_secs: get("estimate_secs")?.parse().ok()?,
             samples: get("samples").and_then(|v| v.parse().ok()).unwrap_or(0),
             profile: get("profile").unwrap_or("").to_string(),
             last_actual: get("last_actual_secs").and_then(|v| v.parse().ok()),
+            extra,
         })
     }
 
@@ -157,18 +169,39 @@ impl State {
             samples: 0,
             profile: p.summary(),
             last_actual: None,
+            extra: BTreeMap::new(),
         }
     }
 
     pub fn save(&self) {
         let mut s = format!(
-            "estimate_secs={:.1}\nsamples={}\nprofile={}\n",
+            "estimate_secs={:.1}
+samples={}
+profile={}
+",
             self.estimate_secs, self.samples, self.profile
         );
         if let Some(a) = self.last_actual {
-            s += &format!("last_actual_secs={a:.1}\n");
+            s += &format!("last_actual_secs={a:.1}
+");
+        }
+        for (k, v) in &self.extra {
+            s += &format!("{k}={v}
+");
         }
         let _ = std::fs::write(Self::path(), s);
+    }
+
+    pub fn get(&self, key: &str) -> Option<&str> {
+        self.extra.get(key).map(String::as_str)
+    }
+
+    pub fn get_f64(&self, key: &str) -> Option<f64> {
+        self.get(key)?.parse().ok()
+    }
+
+    pub fn set(&mut self, key: &str, value: impl ToString) {
+        self.extra.insert(key.to_string(), value.to_string());
     }
 
     /// Fold a real logon measurement into the estimate.

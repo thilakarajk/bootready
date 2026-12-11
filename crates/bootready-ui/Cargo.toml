@@ -1,0 +1,12 @@
+[package]
+name = "bootready-ui"
+description = "bootready recommendations window and rich logon toast (GPUI)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+bootready-core.workspace = true
+windows-sys.workspace = true
+gpui-kit = "0.13"
+raw-window-handle = "0.6"

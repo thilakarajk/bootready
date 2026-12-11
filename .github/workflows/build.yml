@@ -22,14 +22,16 @@ jobs:
       - uses: Swatinem/rust-cache@v2
 
       - name: Test
-        run: cargo test --release --locked
+        run: cargo test --workspace --locked
 
-      - name: Build release exe
-        run: cargo build --release --locked
+      - name: Build release exes
+        run: cargo build --release --workspace --locked
 
-      - name: Upload bootready.exe
+      - name: Upload exes
         uses: actions/upload-artifact@v7
         with:
           name: bootready-${{ github.sha }}
-          path: target/release/bootready.exe
+          path: |
+            target/release/bootready.exe
+            target/release/bootready-ui.exe
           if-no-files-found: error

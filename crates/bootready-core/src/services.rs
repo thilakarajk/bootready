@@ -15,7 +15,7 @@ use windows_sys::Win32::System::Services::{
 
 use crate::util::{from_pwstr, from_wide, reg_dword, RegKey};
 
-const SERVICES_KEY: &str = "SYSTEM\\CurrentControlSet\\Services";
+pub const SERVICES_KEY: &str = "SYSTEM\\CurrentControlSet\\Services";
 const ERROR_SERVICE_NEVER_STARTED: u32 = 1077;
 const START_AUTO: u32 = 2;
 const TYPE_WIN32: u32 = 0x10 | 0x20; // own process | share process
@@ -150,4 +150,27 @@ impl Drop for Services {
             unsafe { CloseServiceHandle(self.scm) };
         }
     }
+}
+
+/// Display name (indirect strings resolved) and image path of a service.
+pub fn service_info(name: &str) -> (String, String) {
+    use crate::util::{reg_string, wide};
+    use windows_sys::Win32::UI::Shell::SHLoadIndirectString;
+    let sub = format!("{SERVICES_KEY}\\{name}");
+    let image = reg_string(HKEY_LOCAL_MACHINE, &sub, "ImagePath").unwrap_or_default();
+    let mut display = reg_string(HKEY_LOCAL_MACHINE, &sub, "DisplayName").unwrap_or_else(|| name.to_string());
+    if display.starts_with('@') {
+        let src = wide(&display);
+        let mut out = [0u16; 512];
+        let hr = unsafe { SHLoadIndirectString(src.as_ptr(), out.as_mut_ptr(), out.len() as u32, null_mut()) };
+        display = if hr == 0 { from_wide(&out) } else { name.to_string() };
+    }
+    (display, image)
+}
+
+/// True if the image path points inside the Windows directory.
+pub fn is_windows_binary(image_path: &str) -> bool {
+    let p = image_path.trim().trim_start_matches('"').to_lowercase();
+    let windir = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into()).to_lowercase();
+    p.starts_with("%systemroot%") || p.starts_with(&windir) || p.starts_with("\\systemroot") || p.starts_with("system32\\")
 }

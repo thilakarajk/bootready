@@ -1,0 +1,10 @@
+[package]
+name = "bootready"
+description = "Lightweight Windows logon readiness checker with a top-center progress overlay"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+bootready-core.workspace = true
+windows-sys.workspace = true
