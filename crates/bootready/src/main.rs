@@ -20,8 +20,6 @@
 mod install;
 mod overlay;
 
-use std::process::Command;
-
 use bootready_core::apply;
 use bootready_core::estimate::State;
 use bootready_core::session::Config;
@@ -119,9 +117,7 @@ fn analyse_text() -> String {
 fn recommend() -> Result<String, String> {
     let ui = this_exe().with_file_name(install::UI_EXE);
     let ui = if ui.exists() { ui } else { install::installed_exe(install::UI_EXE) };
-    Command::new(&ui)
-        .arg("--recommend")
-        .spawn()
+    install::spawn_detached(&ui, &["--recommend"])
         .map(|_| "Opened recommendations window.".to_string())
         .map_err(|e| format!("cannot start {}: {e}", ui.display()))
 }

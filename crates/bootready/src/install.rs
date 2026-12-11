@@ -2,7 +2,7 @@
 
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 use bootready_core::estimate::{Profile, State};
 use bootready_core::session::{self, TASK_DELAY_SECS};
@@ -13,6 +13,34 @@ pub const TASK_NAME: &str = "bootready";
 pub const LITE_EXE: &str = "bootready.exe";
 pub const UI_EXE: &str = "bootready-ui.exe";
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+const DETACHED_PROCESS: u32 = 0x0000_0008;
+
+/// Start a GUI process that must not keep our console/pipe open: callers
+/// such as `bootready --install | Out-String` wait until every holder of
+/// the output pipe exits. Std handles are made non-inheritable first,
+/// because Windows passes every inheritable handle to the child.
+pub fn spawn_detached(exe: &Path, args: &[&str]) -> std::io::Result<()> {
+    use windows_sys::Win32::Foundation::{HANDLE_FLAG_INHERIT, SetHandleInformation};
+    use windows_sys::Win32::System::Console::{
+        GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE,
+    };
+    unsafe {
+        for id in [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
+            let h = GetStdHandle(id);
+            if !h.is_null() {
+                SetHandleInformation(h, HANDLE_FLAG_INHERIT, 0);
+            }
+        }
+    }
+    Command::new(exe)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .creation_flags(DETACHED_PROCESS)
+        .spawn()
+        .map(|_| ())
+}
 /// Benchmark runs per toast (median is kept).
 const BENCH_RUNS: usize = 3;
 
@@ -192,7 +220,7 @@ pub fn install(toast_choice: Option<ToastKind>) -> Result<String, String> {
 
     if has_ui {
         // Recommendations window; doesn't block the console.
-        let _ = Command::new(installed_exe(UI_EXE)).arg("--recommend").spawn();
+        let _ = spawn_detached(&installed_exe(UI_EXE), &["--recommend"]);
     }
 
     Ok(format!(
